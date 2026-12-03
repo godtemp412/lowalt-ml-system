@@ -1,77 +1,71 @@
-# 低空飞行智能数据分析系统
+# DroneCare · 无人机使用管家
 
-基于 Streamlit 的交互式分析应用，整合四个机器学习实验模块：通航油耗预测、飞行风险分级、轨迹分群、设备故障诊断。
+不是实验报告，是一套给无人机用户用的工具。买了飞机之后真正会遇到的问题，按"用之前—飞的时候—飞完之后—坏了—长期"的顺序组织成七个页面。
 
-## 页面
+## 七个场景
 
-| 页面 | 内容 | 核心算法 |
+| 页面 | 用户的问题 | 系统给什么 |
 | --- | --- | --- |
-| 总览 | 数据规模、系统能力、指标口径 | — |
-| 油耗预测 | 回归建模、残差分布、学习曲线、在线预测 | 线性回归、Ridge、随机森林 |
-| 风险分级 | 分类建模、PR 曲线、阈值策略、在线评估 | 逻辑回归、LightGBM、随机森林 |
-| 轨迹分群 | K=2~6 试算、簇命名、PCA 投影、异常检测 | K-Means、PCA、IsolationForest、DBSCAN |
-| 故障诊断 | 多模型对比、逐类召回、在线诊断 | 逻辑回归、随机森林、SVM、朴素贝叶斯 |
+| 飞机状态 | 这架飞机现在状态如何？ | 综合健康分、电池剩余寿命、上次起飞评估、下一步该做什么 |
+| 起飞决策 | 今天这个条件能不能飞？ | GO / CAUTION / NO-GO 判断、续航与安全单程、四档风险概率、调整建议、航前清单、起飞前简报 |
+| 任务规划 | 这块地几块电池能拍完？ | GSD 精度、航线数、照片数、飞行时间、电池数、航线示意、任务卡 |
+| 飞行复盘 | 这一趟飞得怎么样？ | 四种飞行模式识别、异常片段标注、耗电结构、下次怎么飞更省电 |
+| 故障自检 | 读数不对，是哪坏了？ | 故障概率排序、处置步骤、维修费用与紧急度、能否继续飞 |
+| 电池台账 | 哪块电池还能飞？ | 循环计数、压差判读、鼓包处置、下次优先用哪块、台账导出 |
+| 保养计划 | 什么时候保养、花多少钱？ | 电池寿命、保养排期表、年度预算、延寿习惯 |
 
-## 本地运行
+## 设计要点
+
+- **每页一个结论**。起飞页输出"能飞 / 收着飞 / 别飞"，任务页输出"一次能拍完 / 要换电"，故障页输出"能不能继续飞"。
+- **结论覆盖模型**。模型概率只是历史规律，电量、时长、空域、检查清单这些红线会直接把结论上调，页面会写明"模型原本判为低风险，综合红线后上调为中风险"。
+- **参数跟着设备走**。录入机型、电池循环、飞行小时后，续航系数、健康分、保养排期都按这架飞机算。
+- **可带走**。起飞前简报、任务卡、复盘报告、保养清单、电池台账都能下载成文本。
+
+## 参考的产品与口径
+
+| 参考 | 借鉴的点 |
+| --- | --- |
+| UAV Forecast / UAV Mission Control | GO / CAUTION / NO-GO 单一结论、按高度分层看风、用机型自身抗风上限判断 |
+| Aloft Air Control | 航前检查清单、飞行记录、机队电池状态监控 |
+| DroneDeploy | 任务规划直接给出分钟数、覆盖面积、照片张数、电池块数；默认 75% 前重叠、65% 侧重叠 |
+| DJI 保养手册 | 电池每 100 次循环或存放 6 个月保养；循环超 400 次必须更换；鼓包/漏液停用 |
+| 《无人驾驶航空器飞行管理暂行条例》 | 真高 120 m 以上属管制空域；实名登记；八类管制区域；经营性飞行需责任保险 |
+
+任务规划的算法：GSD = 高度 × 传感器宽 / (焦距 × 图像宽)，再按重叠率推出航线间距与拍照间距，得到航线数、照片数与航程，除以作业速度加转弯与起降时间，最后按单电可用时间算电池块数。
+
+## 数据与模型
+
+四份课程数据作为底座，重新贴到用户问题上：
+
+| 数据 | 用途 | 模型 |
+| --- | --- | --- |
+| 3000 条油耗记录 | 载重/风速对每公里能耗的影响 → 续航系数 | 线性回归 |
+| 4000 条飞行条件记录 | 起飞风险四档概率 | 随机森林 |
+| 2500 条飞行轨迹片段 | 飞行模式识别 + 异常片段 | KMeans(4) + IsolationForest |
+| 1200 条设备状态记录 | 故障概率与处置建议 | 随机森林 |
+
+模型首次加载训练，之后走缓存。
+
+## 运行
 
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-默认打开 http://localhost:8501。
-
 ## 部署到 Streamlit Community Cloud
 
-1. 在 GitHub 新建公开仓库（例如 `lowalt-ml-system`），不要勾选初始化 README。
-2. 把本目录全部内容上传到仓库根目录，注意保留 `data/` 与 `.streamlit/` 的层级：
-
-   ```
-   app.py
-   requirements.txt
-   .gitignore
-   .streamlit/config.toml
-   data/01_fuel.csv
-   data/02_risk.csv
-   data/03_track.csv
-   data/04_fault.csv
-   ```
-
-   命令行方式：
-
-   ```bash
-   git init
-   git add .
-   git commit -m "init: 低空飞行智能数据分析系统"
-   git branch -M main
-   git remote add origin https://github.com/<你的用户名>/lowalt-ml-system.git
-   git push -u origin main
-   ```
-
-3. 打开 https://share.streamlit.io ，用 GitHub 账号授权登录。
-4. 点 **Create app**，填写：
-   - Repository：`<你的用户名>/lowalt-ml-system`
-   - Branch：`main`
-   - Main file path：`app.py`
-   - App URL：自定义子域，例如 `lowalt-demo`
-5. 展开 **Advanced settings**，把 Python version 选为 **3.11**。
-6. 点 **Deploy**，等待 1~3 分钟构建完成，得到 `https://lowalt-demo.streamlit.app`。
-
-## 常见问题
-
-- **构建卡在 pyarrow**：把 `requirements.txt` 里的 `pyarrow>=14.0.2,<16` 改为 `pyarrow==15.0.2`，在控制台 Reboot。
-- **构建卡在 lightgbm**：确认 Python 版本是 3.11；版本错误时轮子不匹配会源码编译失败。
-- **首次访问慢**：免费实例闲置会休眠，唤醒需要几秒到十几秒，属正常现象。
-- **内存不足**：免费实例约 1 GB，本系统数据量小，正常使用不会触顶；避免在页面里加载超大文件。
-- **访问范围**：默认链接公开可见。需要限制时在 App 的 Settings → Sharing 里改为指定邮箱可见。
+1. GitHub 新建公开仓库，上传 `app.py`、`requirements.txt`、`.streamlit/config.toml`、`data/`。
+2. https://share.streamlit.io → Create app → 选仓库、分支 `main`、入口 `app.py`。
+3. Advanced settings 里 Python 选 3.11，Deploy。
 
 ## 目录
 
 ```
-.
-├── app.py               五页应用主程序
-├── requirements.txt     云端依赖
-├── .streamlit/config.toml  主题配置
-├── .gitignore
-└── data/                四份清洗后的数据集
+drone_care/
+├── app.py                 七页应用
+├── requirements.txt
+├── .streamlit/config.toml 主题
+├── data/                  四份数据
+└── shots/                 界面截图
 ```
